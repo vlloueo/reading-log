@@ -338,6 +338,24 @@
   .t-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
   .badge.warn{ background:#F3E2DD; color:var(--danger); border:none; }
 
+  /* 출력 / PDF 저장 */
+  #printArea{ display:none; }
+  .card-actions{ display:flex; gap:8px; flex-wrap:wrap; }
+  @media print{
+    @page{ size:A4; margin:18mm 16mm; }
+    html, body{ background:#fff !important; }
+    body > *:not(#printArea){ display:none !important; }
+    #printArea{ display:block !important; }
+    .print-page{ font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR','Noto Sans CJK KR',sans-serif; color:#000; page-break-after:always; break-after:page; }
+    .print-page:last-child{ page-break-after:auto; break-after:auto; }
+    .pp-top{ display:flex; justify-content:space-between; font-size:10.5pt; border-bottom:1.5px solid #000; padding-bottom:6px; margin-bottom:16px; }
+    .pp-title{ font-size:20pt; font-weight:700; text-align:center; margin:14px 0 6px; line-height:1.4; }
+    .pp-book{ text-align:center; font-size:11pt; color:#333; margin-bottom:20px; }
+    .pp-body p{ margin:0 0 4mm; font-size:12.5pt; line-height:2; text-indent:1em; text-align:justify; word-break:keep-all; overflow-wrap:break-word; }
+    .pp-comment{ border:1px solid #666; border-radius:4px; padding:8px 12px; margin-top:10mm; font-size:11pt; line-height:1.7; break-inside:avoid; }
+    .pp-foot{ display:flex; justify-content:space-between; margin-top:12mm; border-top:1px solid #999; padding-top:8px; font-size:10.5pt; break-inside:avoid; }
+  }
+
   @media (max-width:860px){
     .page{ padding:24px 14px 60px; }
     .split{ grid-template-columns:1fr; gap:0; }
@@ -448,6 +466,8 @@
 
   </div>
 </div>
+
+<div id="printArea" aria-hidden="true"></div>
 
 <script>
 (function(){
@@ -1334,7 +1354,7 @@
     const draft = essays.filter(e => e.status === '작성중' || e.status === '수정요청').length;
     area.innerHTML = `
       <p class="side-title">내가 쓴 독서기록장 (확인 완료 ${done}권${waiting ? ' · 확인 대기 ' + waiting : ''}${draft ? ' · 쓰는 중 ' + draft : ''})</p>
-      <p class="side-sub">선생님이 확인한 글이 독서록 권수에 들어가요. 고치거나 이어서 쓰려면 버튼을 눌러요.</p>
+      <p class="side-sub">선생님이 확인한 글이 독서록 권수에 들어가요. 고치거나 이어서 쓰려면 버튼을 눌러요. 🖨 버튼을 누르면 인쇄 창이 열리고, "PDF로 저장"을 고르면 파일로 받을 수 있어요.</p>
       ${essays.map((e, i) => {
         const online = e.recordType === '온라인';
         const meta = [e.reviewTitle ? e.bookTitle : '', e.author, e.publisher, e.pages ? e.pages + '쪽' : ''].filter(Boolean).join(' · ');
@@ -1353,10 +1373,16 @@
             ${meta ? `<div class="past-meta">${esc(meta)}</div>` : ''}
             ${body}
             ${comment}
-            ${btn}
+            <div class="card-actions">${btn}${online ? `<button class="btn-ghost" type="button" data-print="${i}">🖨 출력 / PDF</button>` : ''}</div>
           </div>`;
       }).join('')}
     `;
+    area.querySelectorAll('[data-print]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const e = essays[Number(btn.getAttribute('data-print'))];
+        printEssays([studentPrintItem(e)], '독서기록장_' + safeName(whoLine() + '_' + e.bookTitle));
+      });
+    });
     area.querySelectorAll('[data-edit]').forEach(btn => {
       btn.addEventListener('click', () => {
         const e = essays[Number(btn.getAttribute('data-edit'))];
@@ -1729,6 +1755,7 @@
         ${REVIEW_FILTERS.map(f => `<button type="button" class="subtab${tFilter === f.key ? ' active' : ''}" data-filter="${f.key}">${f.label} ${f.count(c)}</button>`).join('')}
       </div>
       <p class="hint-line">${esc(classTitle(tEssays.grade, tEssays.cls))} · 아직 쓰는 중인 글 ${c.draft}편은 학생이 제출하면 여기에 나타나요.</p>
+      ${items.length ? `<p class="hint-line"><button type="button" class="btn-ghost" id="rvPrintAll">🖨 이 목록 모두 출력 (${items.length}편, 한 편씩 한 쪽)</button> 인쇄 창에서 "PDF로 저장"을 고르면 파일로 받을 수 있어요.</p>` : ''}
       ${items.length === 0 ? '<p class="empty-note">이 목록에는 독서기록장이 없어요.</p>' : items.map(it => {
         const key = essayKey(it);
         const open = !!tEssayOpen[key];
@@ -1751,14 +1778,18 @@
                 ${editing
                   ? '<button class="btn-primary rv-save-edit" type="button">고친 글 저장</button><button class="btn-ghost rv-cancel-edit" type="button">취소</button>'
                   : (confirmed
-                      ? '<button class="btn-ghost rv-comment" type="button">💬 코멘트만 저장</button><button class="btn-ghost rv-edit" type="button">✏️ 글 직접 고치기</button><button class="btn-ghost rv-reopen" type="button">확인 취소</button>'
-                      : '<button class="btn-primary rv-confirm" type="button">✅ 확인하기 (권수 +1)</button><button class="btn-ghost rv-revise" type="button">↩️ 수정 요청</button><button class="btn-ghost rv-comment" type="button">💬 코멘트만 저장</button><button class="btn-ghost rv-edit" type="button">✏️ 글 직접 고치기</button>')}
+                      ? '<button class="btn-ghost rv-comment" type="button">💬 코멘트만 저장</button><button class="btn-ghost rv-edit" type="button">✏️ 글 직접 고치기</button><button class="btn-ghost rv-print" type="button">🖨 출력 / PDF</button><button class="btn-ghost rv-reopen" type="button">확인 취소</button>'
+                      : '<button class="btn-primary rv-confirm" type="button">✅ 확인하기 (권수 +1)</button><button class="btn-ghost rv-revise" type="button">↩️ 수정 요청</button><button class="btn-ghost rv-comment" type="button">💬 코멘트만 저장</button><button class="btn-ghost rv-edit" type="button">✏️ 글 직접 고치기</button><button class="btn-ghost rv-print" type="button">🖨 출력 / PDF</button>')}
               </div>
             </div>
           </div>`;
       }).join('')}
     `;
     body.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { tFilter = b.getAttribute('data-filter'); renderTeacherReview(); }));
+    const printAll = $('rvPrintAll');
+    if(printAll) printAll.addEventListener('click', () => {
+      printEssays(items.map(teacherPrintItem), '독서기록장_' + safeName(classTitle(tEssays.grade, tEssays.cls)) + '_' + items.length + '편');
+    });
     body.querySelectorAll('.review-card').forEach(card => {
       const key = card.getAttribute('data-key');
       const it = tEssays.items.find(x => essayKey(x) === key);
@@ -1778,6 +1809,7 @@
         if(!noteVal()){ const el = $('teacherError'); el.textContent = '코멘트를 적어주세요.'; el.style.display = 'block'; noteEl().focus(); return; }
         essayAct(it, 'comment', { note: noteVal() }, '코멘트를 저장했어요. 학생에게 보여요. 💬');
       });
+      on('.rv-print', () => { const pi = teacherPrintItem(it); printEssays([pi], '독서기록장_' + safeName(pi.who + '_' + it.bookTitle)); });
       on('.rv-reopen', () => essayAct(it, 'reopen', {}, '확인을 취소했어요. 권수가 되돌아갔어요.'));
       on('.rv-edit', () => { tEssayEdit[key] = true; tEssayOpen[key] = true; renderTeacherReview(); });
       on('.rv-cancel-edit', () => { delete tEssayEdit[key]; renderTeacherReview(); });
@@ -1919,6 +1951,51 @@
         if(!handleTeacherError(err)){ showError(err, $('teacherError'), '기록하지 못했어요. 다시 시도해주세요.'); checkApply(); }
       }
     });
+  }
+
+  // =====================================================
+  // 출력 / PDF 저장 (브라우저의 인쇄 기능을 써요. 인쇄 창에서 "PDF로 저장"을 고르면 파일이 돼요)
+  // =====================================================
+  function safeName(s){ return String(s).replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ''); }
+
+  function printPageHtml(it){
+    const title = it.reviewTitle || ('『' + it.bookTitle + '』 독서기록장');
+    const meta = [it.reviewTitle ? '『' + it.bookTitle + '』' : '', it.author ? it.author + ' 지음' : '', it.publisher, it.pages ? it.pages + '쪽' : ''].filter(Boolean);
+    if(it.date) meta.push(it.date + ' 다 읽음');
+    const body = it.paragraphs.filter(t => t.trim()).map(t => `<p>${esc(t.trim()).replace(/\n/g, '<br>')}</p>`).join('');
+    const confirmDay = it.confirmedAt ? String(it.confirmedAt).slice(0, 10) : '';
+    const foot = it.status === '확인완료'
+      ? '✔ 선생님 확인' + (it.teacherName ? ': ' + it.teacherName : '') + (confirmDay ? ' (' + confirmDay + ')' : '')
+      : '선생님 확인: (            )';
+    return `
+      <section class="print-page">
+        <div class="pp-top"><span>독서기록장</span><span>${esc(it.who)}</span></div>
+        <h1 class="pp-title">${esc(title)}</h1>
+        <div class="pp-book">${esc(meta.join(' · '))}</div>
+        <div class="pp-body">${body || '<p>(아직 쓴 글이 없어요)</p>'}</div>
+        ${it.note ? `<div class="pp-comment"><b>💬 선생님 코멘트${it.teacherName ? ' (' + esc(it.teacherName) + ')' : ''}</b><br>${esc(it.note).replace(/\n/g, '<br>')}</div>` : ''}
+        <div class="pp-foot"><span>${esc(foot)}</span><span>출력일 ${esc(TODAY)}</span></div>
+      </section>`;
+  }
+  // 여러 편이면 한 편이 한 쪽씩 나와요. label은 PDF 기본 파일 이름이 돼요.
+  function printEssays(items, label){
+    $('printArea').innerHTML = items.map(printPageHtml).join('');
+    const prevTitle = document.title;
+    document.title = label;
+    const restore = () => { document.title = prevTitle; window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore);
+    setTimeout(restore, 60000);
+    try{ window.print(); }catch(e){ restore(); }
+  }
+  function studentPrintItem(e){
+    return { who: whoLine(), bookTitle: e.bookTitle, reviewTitle: e.reviewTitle, author: e.author, publisher: e.publisher, pages: e.pages,
+      date: e.date, paragraphs: e.paragraphs, status: e.status, note: e.note, teacherName: e.teacherName, confirmedAt: e.confirmedAt };
+  }
+  function teacherPrintItem(it){
+    const where = tEssays ? classTitle(tEssays.grade, tEssays.cls) : '';
+    return { who: [where, it.num ? it.num + '번' : '', it.name].filter(Boolean).join(' '), bookTitle: it.bookTitle, reviewTitle: it.reviewTitle,
+      author: it.author, publisher: it.publisher, pages: it.pages, date: it.date, paragraphs: it.paragraphs, status: it.status,
+      note: it.note, teacherName: it.teacherName, confirmedAt: it.confirmedAt };
   }
 
   // ---------- 큰 탭 바꾸기 ----------
